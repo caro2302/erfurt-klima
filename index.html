@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klimaanpassung Erfurt – interaktive Unterrichtskarte</title>
+<style>
+:root{
+  --ink:#27363f; --muted:#6b7a84; --paper:#faf7f1; --line:#e6e0d3;
+  --ac:#d4684a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--ink);background:var(--paper);overflow:hidden}
+button{font:inherit;cursor:pointer}
+#app{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(370px,1fr);grid-template-rows:auto 1fr auto;height:100vh}
+
+/* Kopfzeile */
+#top{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:9px 18px;background:#fff;border-bottom:1px solid var(--line)}
+#top .brand{font-weight:700;color:#1f5f63;white-space:nowrap;font-size:17px}
+#top .brand small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;margin-top:-1px}
+#chips{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px}
+#chips::-webkit-scrollbar{display:none}
+.chip{border:0;border-radius:999px;padding:5px 12px;font-size:13px;background:#f1ede3;color:#4a5a63;white-space:nowrap;display:flex;align-items:center;gap:6px;transition:all .25s}
+.chip i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.chip:hover{background:#e8e2d3}
+.chip.on{background:var(--ac);color:#fff;font-weight:600}
+.chip.on i{background:#fff!important}
+.tbtn{border:1px solid var(--line);background:#fff;color:#3b4b54;border-radius:10px;padding:6px 12px;font-size:13px}
+.tbtn:hover{background:#f4f0e6}
+
+/* Karte */
+#mapwrap{position:relative;background:#e9f0ec;overflow:hidden;cursor:pointer}
+#map{width:100%;height:100%;display:block}
+#legend{position:absolute;left:14px;bottom:14px;display:flex;flex-direction:column;gap:6px;max-width:70%;pointer-events:none}
+.lg{background:rgba(255,255,255,.94);border-radius:10px;padding:5px 12px;font-size:clamp(12px,.95vw,17px);display:flex;align-items:center;gap:9px;box-shadow:0 2px 8px rgba(40,60,60,.14);animation:in .5s}
+.lg i{width:15px;height:15px;border-radius:50%;display:inline-block;flex:none}
+#note{position:absolute;right:12px;top:10px;font-size:11px;color:#5d7068;background:rgba(255,255,255,.75);padding:2px 9px;border-radius:8px;pointer-events:none}
+
+/* Textpanel */
+#panel{background:#fff;padding:24px 28px 14px;overflow:auto;display:flex;flex-direction:column;cursor:pointer;border-left:1px solid var(--line);position:relative}
+#panel::before{content:"";position:absolute;left:0;top:0;right:0;height:6px;background:var(--ac);transition:background .5s}
+.kick{color:var(--ac);font-weight:700;font-size:clamp(12px,.95vw,17px);letter-spacing:.7px;text-transform:uppercase;transition:color .5s}
+#panel h2{margin:6px 0 16px;font-size:clamp(25px,2.4vw,44px);line-height:1.12;color:#1c2b33}
+.items{display:flex;flex-direction:column;gap:13px;font-size:clamp(17px,1.5vw,28px);line-height:1.4}
+.it{animation:in .45s ease both}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.b{padding-left:1.15em;position:relative}
+.b::before{content:"";position:absolute;left:0;top:.52em;width:.52em;height:.52em;border-radius:50%;background:var(--ac)}
+.b b{color:#14222a}
+.stats{display:flex;flex-wrap:wrap;gap:10px}
+.stat{background:color-mix(in srgb,var(--ac) 11%,#fff);border-radius:14px;padding:9px 15px;min-width:6.8em}
+.stat strong{display:block;font-size:1.5em;line-height:1.1;color:var(--ac)}
+.stat span{font-size:.72em;color:var(--muted);line-height:1.2;display:block;margin-top:2px}
+.q{background:#fff6dc;border-radius:14px;padding:11px 15px;border-left:5px solid #e8b94a}
+.q::before{content:"Frage an die Klasse  ";font-weight:700;color:#946d12;font-size:.72em;text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:2px}
+.chiplist h4{margin:0 0 6px;font-size:.74em;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.chiplist div{display:flex;flex-wrap:wrap;gap:7px}
+.chiplist span{background:color-mix(in srgb,var(--ac) 10%,#fff);color:#33444d;border-radius:999px;padding:4px 13px;font-size:.88em}
+.cmp{display:flex;flex-direction:column;gap:11px}
+.cmp .row .nm{font-weight:600;font-size:.92em}
+.bar{display:grid;grid-template-columns:5.6em 1fr 5.4em;align-items:center;gap:8px;font-size:.78em;margin-top:3px}
+.bar .tr{height:.95em;background:#f0ece2;border-radius:8px;overflow:hidden}
+.bar .fl{height:100%;border-radius:8px;width:0;transition:width 1s cubic-bezier(.2,.7,.2,1)}
+.bar .per{color:var(--muted)}
+.bar .v{font-weight:700;text-align:right}
+.hint{margin-top:auto;padding-top:14px;font-size:12px;color:#9aa6ad}
+
+/* Navigation */
+#nav{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:9px 18px;background:#fff;border-top:1px solid var(--line)}
+.nb{border:0;border-radius:12px;padding:10px 22px;font-weight:700;font-size:16px;background:var(--ac);color:#fff;transition:background .5s,transform .15s}
+.nb:hover{transform:translateY(-1px)}
+.nb.sec{background:#efeadf;color:var(--ink)}
+.nb:disabled{opacity:.35;cursor:default;transform:none}
+#dots{display:flex;gap:7px;flex:1;justify-content:center;align-items:center}
+#dots b{width:12px;height:12px;border-radius:50%;background:#e3ddd0;cursor:pointer;transition:all .3s}
+#dots b.d{background:color-mix(in srgb,var(--ac) 45%,#fff)}
+#dots b.c{background:var(--ac);transform:scale(1.35)}
+#cnt{font-size:13px;color:var(--muted);min-width:8em;text-align:right}
+
+/* Menü */
+#menu{position:fixed;inset:0;background:linear-gradient(135deg,#1f5f63,#3b8a85 60%,#6fb3a3);color:#fff;z-index:20;display:none;overflow:auto;padding:4vh 5vw}
+#menu.show{display:block;animation:in .4s}
+#menu h1{margin:0;font-size:clamp(30px,3.6vw,60px)}
+#menu p.sub{margin:8px 0 24px;opacity:.88;font-size:clamp(15px,1.35vw,23px);max-width:55em;line-height:1.4}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{background:rgba(255,255,255,.95);border:0;border-top:7px solid var(--c);border-radius:16px;padding:14px 18px 16px;text-align:left;color:#243842;transition:transform .2s,box-shadow .2s;box-shadow:0 4px 14px rgba(20,60,60,.18)}
+.card:hover{transform:translateY(-4px);box-shadow:0 10px 24px rgba(20,60,60,.28)}
+.card small{color:#7a8890;display:block;margin-bottom:3px}
+.card h3{margin:0 0 4px;font-size:clamp(18px,1.6vw,26px);color:#17303a}
+.card p{margin:0;font-size:clamp(13px,1.05vw,18px);color:#5b6b74}
+.card .ok{float:right;color:#3a9b61;font-weight:700}
+#menu .row{margin-top:22px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#menu .nb{background:#fff;color:#1f5f63}
+#menu .keys{opacity:.8;font-size:13px}
+#menu .src{margin-top:20px;opacity:.7;font-size:12px;max-width:72em}
+
+/* SVG */
+.layer{opacity:0;transition:opacity .7s;pointer-events:none}
+.layer.on{opacity:1}
+.lbl{font-family:"Segoe UI",sans-serif;fill:#2a3b44;paint-order:stroke;stroke:rgba(255,255,255,.9);stroke-linejoin:round;transition:opacity .4s;pointer-events:none;font-weight:600}
+.lbl.dir{fill:#7a8c88;font-style:italic;font-weight:500}
+.pulse{animation:pl 1.9s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pl{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+.flow{stroke-dasharray:22 16;animation:fl 1.2s linear infinite}
+@keyframes fl{to{stroke-dashoffset:-38}}
+@media (max-width:900px){#app{grid-template-columns:1fr;grid-template-rows:auto 42vh 1fr auto}#top,#nav{grid-column:1}#chips{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <div class="brand">Klimaanpassung in Erfurt<small>Karte zum Maßnahmenkatalog der Stadt (KlimAdapTiT, 2018)</small></div>
+    <div id="chips"></div>
+    <button class="tbtn" id="bFull" title="Vollbild (F)">⛶ Vollbild</button>
+    <button class="tbtn" id="bMenu" title="Kapitelmenü (M / Esc)">☰ Kapitel</button>
+  </div>
+
+  <div id="mapwrap">
+    <svg id="map" viewBox="70 60 1450 1188" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="gHeat"><stop offset="0" stop-color="#e8573f" stop-opacity=".7"/><stop offset=".55" stop-color="#f3955a" stop-opacity=".35"/><stop offset="1" stop-color="#f7c982" stop-opacity="0"/></radialGradient>
+        <radialGradient id="gCool"><stop offset="0" stop-color="#4f9bd6" stop-opacity=".5"/><stop offset="1" stop-color="#4f9bd6" stop-opacity="0"/></radialGradient>
+        <radialGradient id="gRain"><stop offset="0" stop-color="#6a5bc4" stop-opacity=".6"/><stop offset="1" stop-color="#6a5bc4" stop-opacity="0"/></radialGradient>
+        <radialGradient id="gFire"><stop offset="0" stop-color="#f27b2e" stop-opacity=".7"/><stop offset="1" stop-color="#f27b2e" stop-opacity="0"/></radialGradient>
+        <pattern id="pField" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="26" height="26" fill="#efe6a8"/><rect width="13" height="26" fill="#e6dc92"/></pattern>
+        <marker id="arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="context-stroke"/></marker>
+        <symbol id="bolt" viewBox="0 0 20 28"><path d="M12 0 L2 15 H9 L6 28 L18 10 H11z" fill="#f5c542" stroke="#a37a00" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+      </defs>
+      <rect x="-600" y="-600" width="2800" height="2600" fill="#e9f0ec"/>
+      <g id="base"></g>
+      <g id="layers"></g>
+      <g id="labels"></g>
+    </svg>
+    <div id="legend"></div>
+    <div id="note">Vereinfachte Karte, nicht maßstabsgetreu</div>
+  </div>
+
+  <div id="panel">
+    <div class="kick" id="kick"></div>
+    <h2 id="title"></h2>
+    <div class="items" id="items"></div>
+    <div class="hint">Klick, Leertaste oder → = weiter · ← = zurück · M = Kapitelmenü · F = Vollbild</div>
+  </div>
+
+  <div id="nav">
+    <button class="nb sec" id="bPrev">◀ Zurück</button>
+    <div id="dots"></div>
+    <div id="cnt"></div>
+    <button class="nb" id="bNext">Weiter ▶</button>
+  </div>
+</div>
+
+<div id="menu">
+  <h1>Klimaanpassung in Erfurt</h1>
+  <p class="sub">Eine Karte für den Unterricht. Such dir ein Kapitel aus – oder fang bei „Einstieg“ an. Mit jedem Klick erscheint der nächste Gedanke und die Karte zeigt, wo in Erfurt es passiert.</p>
+  <div id="cards"></div>
+  <div class="row">
+    <button class="nb" id="bStart">Von vorn beginnen ▶</button>
+    <span class="keys">→ / Leertaste / Klick = weiter · ← = zurück · M / Esc = Menü · F = Vollbild</span>
+  </div>
+  <div class="src">Quelle: „Anpassung an den Klimawandel – Maßnahmenkatalog der Landeshauptstadt Erfurt“ (Projekt KlimAdapTiT, ThEGA / Stadt Erfurt / TLUG-Klimaagentur), Stand September 2018. Die Zahlen stammen aus dieser Quelle (Flächenmittel bzw. Szenario IMPAKT A1B) und können heute abweichen. Die Kartenlage ist vereinfacht.</div>
+</div>
+
+<script>
+/* ============================================================
+   KARTE – vereinfacht, angelehnt an eine Straßenkarte von Erfurt
+   Koordinaten: x 70…1520, y 60…1248
+   ============================================================ */
+const NS="http://www.w3.org/2000/svg";
+const $=s=>document.querySelector(s);
+const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+
+const GERA="M640 1140 C615 1070 575 1010 600 945 C640 885 705 855 735 800 C765 755 765 700 745 640 C725 580 702 505 702 430 C702 340 600 260 520 160 C488 115 470 85 470 45";
+const FLUT="M600 1120 C580 1040 545 985 560 935 C600 880 660 850 690 790 C715 745 722 700 705 640 C690 585 672 510 668 440";
+const A71="M1150 40 C1105 150 1005 270 905 335 C800 322 660 365 565 440 C470 510 345 525 332 620 C330 700 420 760 468 805 C500 855 512 915 502 1000 C492 1100 484 1160 497 1190";
+const A4a="M60 1285 C210 1262 360 1232 497 1190";
+const A4b="M497 1190 C600 1168 700 1118 800 1090 C905 1065 1050 1030 1180 1010 C1300 965 1400 895 1460 870";
+const B7="M280 862 C420 842 520 812 640 772 C705 745 765 732 830 716 C950 700 1050 702 1190 724";
+const B4="M812 1095 C802 1000 792 900 782 800 C772 740 702 600 602 432 C545 362 505 332 470 312";
+const BN="M785 700 C792 600 802 500 832 400 C852 300 866 250 885 200";
+const R1="M830 700 C770 560 640 430 560 330 C515 260 500 140 515 30";
+const R2="M830 700 C700 755 600 770 480 880 C380 960 300 1050 140 1130";
+const R3="M830 700 C770 800 650 880 600 960 C570 1000 548 1030 540 1060";
+const R4="M830 700 C920 668 1010 660 1100 610 C1250 530 1380 380 1480 240";
+
+const base=$("#base");
+const sand="#f4dfc6", sandD="#efc9a1";
+// Felder & Hügel (ruhiger Hintergrund)
+el("ellipse",{cx:330,cy:375,rx:150,ry:80,fill:"#d8e8cf",transform:"rotate(-12 330 375)"},base);
+el("ellipse",{cx:1180,cy:975,rx:230,ry:105,fill:"#d3e6cb",transform:"rotate(-10 1180 975)"},base);
+el("ellipse",{cx:1250,cy:1150,rx:240,ry:80,fill:"#dcebd3"},base);
+// Seen
+[[884,238,14,38],[868,335,17,30],[866,548,13,30],[884,590,11,24]].forEach(([x,y,rx,ry])=>el("ellipse",{cx:x,cy:y,rx,ry,fill:"#a9d3ea"},base));
+// Wälder
+el("ellipse",{cx:790,cy:925,rx:165,ry:78,fill:"#b7d9b4",transform:"rotate(-8 790 925)"},base);
+el("ellipse",{cx:590,cy:800,rx:72,ry:44,fill:"#b7d9b4",transform:"rotate(15 590 800)"},base);
+// Siedlungen
+const city="M705 415 C770 372 885 395 935 470 C1002 520 1010 640 1055 700 C1098 765 1025 865 945 905 C885 955 805 945 722 905 C640 865 600 805 588 742 C568 682 620 600 640 540 C650 480 672 440 705 415 Z";
+el("path",{d:city,fill:sand,stroke:"#e7c9a4","stroke-width":3},base);
+[[935,215,32],[705,280,26],[588,322,28],[578,625,32],[388,600,32],[470,700,34],[548,918,24],[560,992,24],[610,1075,30],[895,1018,26],[735,995,22],[775,1035,22],[1130,925,28],[1040,820,24],[1110,540,26],[1160,480,22],[1285,520,24],[1295,598,26],[1260,642,22],[1175,690,28],[985,735,28],[520,860,22],[320,640,18],[1090,410,18],[490,420,22]].forEach(([x,y,r])=>el("circle",{cx:x,cy:y,r,fill:sand,stroke:"#e7c9a4","stroke-width":2},base));
+el("ellipse",{cx:790,cy:730,rx:172,ry:150,fill:sandD,opacity:.75},base);
+el("ellipse",{cx:780,cy:745,rx:72,ry:56,fill:"#e8b07f"},base);
+// Straßen & Bahn (leise)
+[[B7,"#fff4c8"],[B4,"#fff4c8"],[BN,"#fff8dc"]].forEach(([d,c])=>{el("path",{d,fill:"none",stroke:"#e4cd86","stroke-width":15,"stroke-linecap":"round"},base);el("path",{d,fill:"none",stroke:c,"stroke-width":10,"stroke-linecap":"round"},base)});
+[R1,R2,R3,R4].forEach(d=>el("path",{d,fill:"none",stroke:"#aab4ba","stroke-width":5,"stroke-dasharray":"18 9"},base));
+[A71,A4a,A4b].forEach(d=>{el("path",{d,fill:"none",stroke:"#fff","stroke-width":24,"stroke-linecap":"round","stroke-linejoin":"round"},base);el("path",{d,fill:"none",stroke:"#6aa8d8","stroke-width":15,"stroke-linecap":"round","stroke-linejoin":"round"},base)});
+// Gewässer
+el("path",{d:FLUT,fill:"none",stroke:"#9ccbe6","stroke-width":6,"stroke-linecap":"round"},base);
+el("path",{d:GERA,fill:"none",stroke:"#6bb0dc","stroke-width":11,"stroke-linecap":"round"},base);
+
+const layers=$("#layers"),labels=$("#labels");
+const LAYERS={};
+function L(name){return LAYERS[name]||(LAYERS[name]=el("g",{class:"layer","data-l":name},layers))}
+const ring=(g,x,y,r,c)=>{el("circle",{cx:x,cy:y,r:r*0.55,fill:c,class:"pulse"},g)};
+
+// Hitze
+{const g=L("heat");
+ [[790,735,270,1],[790,445,150,.75],[1175,692,95,.6],[880,800,95,.5]].forEach(([x,y,r,o])=>el("circle",{cx:x,cy:y,r,fill:"url(#gHeat)",opacity:o},g));
+}
+// kühlere Gebiete
+{const g=L("cool");
+ [[780,915,175],[335,380,150],[1190,565,140],[480,590,90]].forEach(([x,y,r])=>el("circle",{cx:x,cy:y,r,fill:"url(#gCool)"},g));
+}
+// Kaltluft
+{const g=L("cold");
+ ["M770 880 C780 850 785 820 788 790","M540 500 C600 560 650 620 700 670","M1060 560 C1000 600 940 640 880 690","M820 400 C805 450 798 500 795 580"].forEach(d=>
+  el("path",{d,fill:"none",stroke:"#3f8bd0","stroke-width":9,class:"flow","marker-end":"url(#arr)"},g));
+}
+// Wind
+{const g=L("wind");
+ ["M370 650 C420 650 470 650 520 650","M370 700 C420 702 470 704 520 706"].forEach(d=>el("path",{d,fill:"none",stroke:"#2e9a99","stroke-width":9,class:"flow","marker-end":"url(#arr)"},g));
+ el("circle",{cx:790,cy:735,r:190,fill:"none",stroke:"#2e9a99","stroke-width":5,"stroke-dasharray":"8 12"},g);
+}
+// Starkregen
+{const g=L("rain");
+ [[560,1225,70],[800,1195,70],[1050,1140,70],[1300,1085,70],[840,330,80]].forEach(([x,y,r])=>{el("circle",{cx:x,cy:y,r:r*1.7,fill:"url(#gRain)"},g);el("circle",{cx:x,cy:y,r:12,fill:"#6a5bc4"},g);ring(g,x,y,40,"#6a5bc4")});
+}
+// Blitze
+{const g=L("bolt");
+ el("ellipse",{cx:690,cy:810,rx:230,ry:95,transform:"rotate(-32 690 810)",fill:"#f5c54222",stroke:"#d9a40c","stroke-width":5,"stroke-dasharray":"12 9"},g);
+ [[730,735],[700,800],[655,850],[760,905],[585,805]].forEach(([x,y])=>el("use",{href:"#bolt",x:x-15,y:y-22,width:30,height:42},g));
+}
+// Hagel
+{const g=L("hail");
+ [[742,722],[782,742],[728,778],[790,440]].forEach(([x,y])=>{el("circle",{cx:x,cy:y,r:24,fill:"#cdeeff","fill-opacity":.8,stroke:"#3a98cc","stroke-width":4},g);ring(g,x,y,36,"#3a98cc")});
+}
+// Hochwasser
+{const g=L("flood");
+ el("path",{d:GERA,fill:"none",stroke:"#2f7fc4","stroke-width":38,"stroke-linecap":"round",opacity:.25},g);
+ el("path",{d:GERA,fill:"none",stroke:"#2f7fc4","stroke-width":12,"stroke-linecap":"round"},g);
+ el("path",{d:FLUT,fill:"none",stroke:"#2f7fc4","stroke-width":7,"stroke-linecap":"round"},g);
+}
+// Waldbrand
+{const g=L("fire");
+ [[790,925,190],[590,800,120]].forEach(([x,y,r])=>el("circle",{cx:x,cy:y,r,fill:"url(#gFire)"},g));
+}
+// Felder
+{const g=L("farm");
+ [[330,290,130,70,-12],[520,210,110,60,8],[1240,400,130,70,18],[1270,770,120,64,-8],[1000,140,110,60,-10],[360,850,110,60,12],[1000,1085,110,60,6]].forEach(([x,y,w,h,r])=>
+  el("rect",{x:x-w/2,y:y-h/2,width:w,height:h,rx:14,fill:"url(#pField)",stroke:"#d4c76e","stroke-width":2.5,transform:`rotate(${r} ${x} ${y})`},g));
+}
+// Naturschutzgebiete (Lage vereinfacht)
+{const g=L("nsg");
+ [[410,565],[660,190],[1135,345]].forEach(([x,y])=>{el("circle",{cx:x,cy:y,r:34,fill:"#7ec48a","fill-opacity":.6,stroke:"#3e9b55","stroke-width":5},g);ring(g,x,y,40,"#3e9b55")});
+}
+// Wasser
+{const g=L("water");
+ el("path",{d:"M130 1215 C260 1130 420 1020 560 930 C660 860 740 820 790 770",fill:"none",stroke:"#8a63cf","stroke-width":9,class:"flow","marker-end":"url(#arr)"},g);
+ [[612,1070],[760,905]].forEach(([x,y])=>{el("circle",{cx:x,cy:y,r:19,fill:"#8a63cf",stroke:"#fff","stroke-width":5},g);ring(g,x,y,40,"#8a63cf")});
+ el("path",{d:GERA,fill:"none",stroke:"#2f7fc4","stroke-width":15,"stroke-linecap":"round",opacity:.55},g);
+}
+// Gebäude
+{const g=L("build");
+ el("ellipse",{cx:780,cy:745,rx:72,ry:56,fill:"none",stroke:"#b4693a","stroke-width":7},g);
+ el("ellipse",{cx:790,cy:730,rx:172,ry:150,fill:"none",stroke:"#d4924f","stroke-width":6,"stroke-dasharray":"16 10"},g);
+}
+// Verkehr
+{const g=L("traffic");
+ [A71,A4a,A4b].forEach(d=>el("path",{d,fill:"none",stroke:"#2e6fae","stroke-width":15,"stroke-linecap":"round","stroke-linejoin":"round"},g));
+ [B7,B4].forEach(d=>el("path",{d,fill:"none",stroke:"#e39a3a","stroke-width":11,"stroke-linecap":"round"},g));
+ [R1,R2,R3,R4].forEach(d=>el("path",{d,fill:"none",stroke:"#3b4a54","stroke-width":6,"stroke-dasharray":"20 10"},g));
+ el("rect",{x:820,y:690,width:24,height:24,rx:5,fill:"#3b4a54"},g);
+ el("circle",{cx:545,cy:668,r:26,fill:"#3b4a54"},g);
+ el("path",{d:"M545 646 L551 662 L568 668 L551 674 L549 690 L545 686 L541 690 L539 674 L522 668 L539 662z",fill:"#fff"},g);
+ ["M300 880 C400 830 520 790 700 740","M1180 640 C1100 670 990 695 880 710","M860 250 C850 330 835 430 810 640"].forEach(d=>el("path",{d,fill:"none",stroke:"#e86f3a","stroke-width":16,class:"flow","marker-end":"url(#arr)",opacity:.8},g));
+}
+// Zukunft / neue Quartiere
+{const g=L("future");
+ [[880,800,80,48],[1010,770,95,55]].forEach(([x,y,rx,ry])=>el("ellipse",{cx:x,cy:y,rx,ry,fill:"#8ed9a5","fill-opacity":.55,stroke:"#3e9b55","stroke-width":5,"stroke-dasharray":"12 8"},g));
+ el("circle",{cx:700,cy:800,r:42,fill:"#7ec48a","fill-opacity":.65,stroke:"#3e9b55","stroke-width":5},g);
+}
+// Gesundheit (Ring um die dichte Innenstadt)
+{const g=L("health");
+ el("circle",{cx:790,cy:735,r:120,fill:"none",stroke:"#cf4d55","stroke-width":5,"stroke-dasharray":"6 12"},g);
+}
+
+/* Pins: [Ebene,x,y,Farbe,Text,minZoom,dx,dy,Anker] */
+const PINS=[
+ ["heat",815,714,"#c8412f","Messstation Krämpferstraße: über 41 °C",2.2,22,-10,"start"],
+ ["flood",548,918,"#2f7fc4","Bischleben: Hochwasser 2013",1.5,-22,-6,"end"],
+ ["flood",778,748,"#2f7fc4","Domplatz: Starkregen 2018",2.4,-20,-18,"end"],
+ ["flood",740,775,"#2f7fc4","Karlsstraße: neues Überlaufbecken",2.4,-20,28,"end"],
+ ["health",722,738,"#cf4d55","Brühler Garten (Spielplatz)",2.4,-20,-12,"end"],
+ ["wind",545,668,"#2e9a99","Flughafen: mehr Wind",1.3,30,-30,"start"],
+ ["water",612,1070,"#8a63cf","Wasserwerk Möbisburg",1.3,26,10,"start"],
+ ["water",760,905,"#8a63cf","Wasserwerk Steiger",1.3,28,10,"start"],
+ ["future",700,800,"#3e9b55","BUGA 2021 / Egapark",1.2,-50,-4,"end"],
+ ["hail",742,722,"#3a98cc","Petersberg",2.4,-30,-12,"end"],
+ ["hail",782,742,"#3a98cc","Domplatz",2.4,-4,52,"middle"],
+ ["hail",728,778,"#3a98cc","Gothaer Platz",2.4,-30,12,"end"],
+];
+PINS.forEach(([l,x,y,c,t,z,dx,dy,an])=>{
+  const g=L(l);
+  el("circle",{cx:x,cy:y,r:11,fill:c,stroke:"#fff","stroke-width":4},g);
+  const tx=el("text",{x:x+dx,y:y+dy,"text-anchor":an,class:"lbl","data-z":z,fill:c,"data-pin":1},g);tx.textContent=t;
+});
+
+/* Orte: [Text,x,y,minZoom,Anker,fett,Stil] */
+const PLACES=[
+ ["Altstadt",780,700,0,"middle",1],["Roter Berg",770,430,0,"middle"],["Erfurt-Nord",930,410,0,"start"],["Stotternheim",940,170,0,"middle"],
+ ["Bindersleben",470,745,0,"middle"],["Hochheim",668,890,0,"middle"],["Bischleben",525,955,0,"end"],["Möbisburg",640,1105,0,"middle"],
+ ["Steigerwald",800,950,0,"middle",1],["Egstedt",905,1062,0.9,"middle"],["Oststadt",1015,775,0,"middle",1],["ICE-City",880,825,0,"middle",1],
+ ["Linderbach",985,690,1.3,"middle"],["Vieselbach",1295,625,1,"middle"],["Marbach",578,665,1,"middle"],["Alach",388,635,1,"middle"],
+ ["Kühnhausen",588,358,1,"middle"],["Windischholzhausen",905,930,1.6,"middle"],["Rohda",1130,965,1.2,"middle"],
+ ["Willroder Forst",590,770,1.1,"middle"],["Fahnersche Höhe",330,370,1,"middle",0,"dir"],
+ ["Gera",718,540,0,"start",0,"dir"],["Egapark",700,858,1.2,"middle"],["Brühlervorstadt",690,700,1.7,"end"],
+ ["Hauptbahnhof",850,690,1.7,"start"],["Nordpark",812,575,2,"start"],["Louisenpark",800,860,2,"middle"],
+ ["A71",1135,95,0,"middle",1],["A4",980,1062,0,"middle",1],["A4",250,1262,0,"middle",1],["B7",1100,700,0.9,"middle"],
+ ["Sömmerda →",1210,40,0,"middle",0,"dir"],["← Nordhausen",300,95,0,"middle",0,"dir"],["Weimar →",1420,760,0,"middle",0,"dir"],
+ ["← Gotha",160,880,0,"middle",0,"dir"],["Arnstadt ↓",830,1235,0,"middle",0,"dir"],
+];
+PLACES.forEach(([t,x,y,z,an,b,st])=>{
+  const tx=el("text",{x,y,"text-anchor":an,class:"lbl"+(st==="dir"?" dir":""),"data-z":z,"data-b":b?1:0},labels);tx.textContent=t});
+
+/* ============================================================
+   KAMERA
+   ============================================================ */
+const svg=$("#map");
+const W=1450,H=1188;
+const V=(cx,cy,z)=>({x:cx-W/2/z,y:cy-H/2/z,w:W/z,h:H/z});
+const OVER=V(795,654,1);
+let cam=OVER,camFrom=cam,camTo=cam,camT=1,raf=null;
+function applyCam(){
+  svg.setAttribute("viewBox",`${cam.x} ${cam.y} ${cam.w} ${cam.h}`);
+  const z=W/cam.w, fs=27/Math.pow(z,.62);
+  svg.querySelectorAll("text.lbl").forEach(t=>{
+    const need=+t.dataset.z, size=t.dataset.b==="1"?fs*1.15:fs;
+    t.setAttribute("font-size",size);t.style.strokeWidth=size*.28+"px";
+    t.style.opacity=z>=need-0.001?1:0;
+  });
+}
+function flyTo(v){
+  camFrom={...cam};camTo=v;const t0=performance.now(),dur=1300;
+  cancelAnimationFrame(raf);
+  const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+  const tick=now=>{
+    camT=Math.min(1,(now-t0)/dur);const e=ease(camT);
+    cam={x:camFrom.x+(camTo.x-camFrom.x)*e,y:camFrom.y+(camTo.y-camFrom.y)*e,w:camFrom.w+(camTo.w-camFrom.w)*e,h:camFrom.h+(camTo.h-camFrom.h)*e};
+    applyCam();
+    if(camT<1)raf=requestAnimationFrame(tick);
+  };
+  raf=requestAnimationFrame(tick);
+}
+
+/* ============================================================
+   INHALT
+   ============================================================ */
+const LEG={
+ heat:["#e8573f","Hier wird es besonders heiß"],cool:["#4f9bd6","Hier ist es etwas kühler (höher gelegen)"],cold:["#3f8bd0","Kühle Luft strömt in die Stadt"],
+ rain:["#6a5bc4","Häufig Starkregen (ab 50 l/m² pro Stunde)"],bolt:["#f5c542","Hier schlagen die meisten Blitze ein"],hail:["#3a98cc","Hier hagelt es besonders oft"],
+ flood:["#2f7fc4","Gera und Flutgraben (Hochwasser)"],fire:["#f27b2e","Hier steigt die Waldbrandgefahr"],farm:["#e6dc92","Ackerflächen"],nsg:["#3e9b55","Naturschutzgebiete (Lage ungefähr)"],
+ water:["#8a63cf","Wasserwerke und Fernwasser"],build:["#d4924f","Altstadt und Gründerzeit"],traffic:["#2e6fae","Autobahnen, Straßen, Bahn, Flughafen"],
+ future:["#3e9b55","Neue Stadtteile und Stadtgrün"],wind:["#2e9a99","Wind"],health:["#cf4d55","Dichte Innenstadt: am stärksten belastet"]
+};
+
+const CH=[
+{id:"intro",n:"Einstieg",col:"#d4684a",sub:"Wo liegt Erfurt – und was heißt „Anpassung“?",steps:[
+ {t:"Erfurt liegt in einer Mulde",v:OVER,l:[],items:[
+  {b:"Erfurt liegt geschützt im <b>Erfurter Becken</b>. Dort weht oft wenig Wind."},
+  {b:"Deshalb kühlt die Stadt im Sommer <b>schlechter ab</b> – frische Luft kommt kaum hinein."},
+  {b:"Das Becken ist außerdem <b>sehr trocken</b>: Es gehört zu den regenärmsten Gegenden Deutschlands."},
+  {q:"Warum wird es in einer Mulde mit wenig Wind schneller heiß?"}]},
+ {t:"Extreme Jahre",v:V(790,720,1.25),l:["flood","heat"],items:[
+  {s:[["2003 · 2006 · 2015 · 2018","Hitzesommer"],["2013","Hochwasser"],["2007 · 2018","Stürme (Kyrill, Frederike)"]]},
+  {b:"2018 gab es eine <b>Jahrhundertdürre</b> – die Feuerwehr musste Stadtbäume gießen. Im selben Jahr stand der Domplatz nach Starkregen unter Wasser."},
+  {b:"Hitze kommt jetzt auch im Frühling und Herbst, die Winter werden milder."},
+  {q:"Welches Wetterextrem hast du selbst erlebt?"}]},
+ {t:"Was heißt „Anpassung“?",v:OVER,l:[],items:[
+  {b:"Den Klimawandel können wir nicht mehr ganz aufhalten. <b>Anpassung</b> bedeutet: sich vorbereiten und Schäden klein halten – zum Beispiel mit Schatten, Grün und Regenspeichern."},
+  {b:"Erfurt hat dazu 2018 einen <b>Maßnahmenkatalog</b> erarbeitet (Projekt KlimAdapTiT)."},
+  {chips:["Gesundheit","Land- und Forstwirtschaft, Naturschutz","Wasser","Katastrophenschutz","Bauen","Verkehr"],h:"Sechs Handlungsfelder"},
+  {b:"Jedes Feld wird gleich betrachtet: <b>früher → später → Folgen → Maßnahmen → Förderer</b>."}]},
+]},
+{id:"temp",n:"Temperatur",col:"#d9604b",sub:"Wärmer, mehr heiße Tage, Hitzeinsel Innenstadt",steps:[
+ {t:"Es wird wärmer",v:OVER,l:[],items:[
+  {s:[["7,2 → 8,6 °C","Jahresmittel in Thüringen: 1881–1910 gegenüber 1988–2017"],["+1,4 °C","mehr als vor gut 100 Jahren"]]},
+  {b:"2015 und 2018 gab es neue Rekorde: <b>über 36 °C</b> am Flughafen, in der Stadt (Krämpferstraße) sogar <b>über 41 °C</b>."},
+  {b:"<b>Tropennacht</b>: Die Temperatur fällt nachts nicht unter 20 °C. Davon gibt es immer mehr."},
+  {q:"Wie schläft man in einer Tropennacht – und wem fällt das besonders schwer?"}]},
+ {t:"Immer mehr heiße Tage",v:OVER,l:[],items:[
+  {b:"<b>Sommertag</b>: mindestens 25 °C · <b>Heißer Tag</b>: mindestens 30 °C · <b>Frosttag</b>: unter 0 °C · <b>Eistag</b>: den ganzen Tag unter 0 °C"},
+  {cmp:{u:"Tage pro Jahr",rows:[["Sommertage",30.3,36.9,[62,72]],["Heiße Tage",4.5,7.3,[23,27]],["Frosttage",91.1,84.0,[11,37]],["Eistage",29.0,23.6,[2,8]]]}},
+  {b:"Heiße Tage werden sich bis 2100 <b>mehr als verdreifachen</b>."}]},
+ {t:"Die Innenstadt ist eine Hitzeinsel",v:V(790,720,2),l:["heat","cool"],items:[
+  {b:"In der Innenstadt speichern <b>Häuser, Beton und Asphalt</b> die Wärme. Sie heizt sich deshalb am stärksten auf."},
+  {b:"Kühler bleibt es auf den höher gelegenen Flächen, zum Beispiel am <b>Steigerwald</b>."},
+  {q:"Warum ist es auf einer Wiese kühler als auf einem Parkplatz?"}]},
+ {t:"Ausblick: noch wärmer",v:OVER,l:["heat"],items:[
+  {b:"Bis zum Ende des Jahrhunderts erwarten die Fachleute <b>weitere 3 bis 4 Grad</b>."},
+  {s:[["+4,0 °C","im Sommer"],["+3,7 °C","im Winter"],["+3,5 °C","im Herbst"],["+2,7 °C","im Frühling"]]},
+  {cmp:{u:"Jahresmitteltemperatur in Erfurt, °C",rows:[["Jahresmittel",8.4,9.2,[11,13]]]}}]},
+]},
+{id:"nied",n:"Regen & Wind",col:"#4a8fc2",sub:"Trockenes Becken, verschobene Regenzeiten",steps:[
+ {t:"Regen: wenig – und anders verteilt",v:OVER,l:["flood"],items:[
+  {cmp:{u:"Liter pro m²",rows:[["Jahresniederschlag",600,633,null],["Stärkster Regentag, der etwa jedes Jahr vorkommt",28.8,33.2,null]]}},
+  {b:"Über das ganze Jahr bleibt die Regenmenge ähnlich. Aber: Der <b>April ist etwa 21 % trockener</b>, der <b>Juli etwa 58 % nasser</b>."},
+  {b:"Starkregen kommt häufiger vor."}]},
+ {t:"Zukunft: nasse Winter, trockene Sommer",v:OVER,l:[],items:[
+  {b:"Es soll im Sommer <b>weniger</b> und im Winter <b>mehr</b> regnen. Der Winter wird zur regenreichsten Jahreszeit."},
+  {b:"Im Sommer verdunstet mehr Wasser. Trockenperioden werden häufiger: von etwa <b>4 auf 6 pro Jahr</b>."},
+  {q:"Wer braucht im Sommer am dringendsten Wasser – und wann ist es da?"}]},
+ {t:"Wind: in der Stadt eher schwach",v:V(650,700,1.6),l:["wind"],items:[
+  {b:"Becken, Häuser und Bäume <b>bremsen den Wind</b>. In der Kernstadt ist es meist windstill."},
+  {b:"Mehr Wind gibt es auf freien Flächen, zum Beispiel am <b>Flughafen</b>."},
+  {b:"Der normale Wind wird etwas schwächer – aber <b>schwere Stürme</b> werden häufiger. Die stärksten Böen steigen von etwa <b>37 auf 42 m/s</b>."}]},
+]},
+{id:"extrem",n:"Extremwetter",col:"#8a6fc2",sub:"Blitz, Starkregen, Hagel",steps:[
+ {t:"Blitze: Schwerpunkt im Südwesten",v:V(660,810,2),l:["bolt"],items:[
+  {b:"Seit 1992 wird gemessen. Als Schwerpunkt gilt: <b>mehr als 4 Einschläge pro km² und Jahr</b>."},
+  {b:"In Erfurt trifft es vor allem <b>Brühlervorstadt, Egapark, Hochheim, Steigerwald</b> und den westlichen <b>Willroder Forst</b>."},
+  {b:"Der Grund: Hier liegen die höchsten Erhebungen der Stadt (über 300 m)."}]},
+ {t:"Starkregen",v:V(800,900,1.2),l:["rain"],items:[
+  {b:"Starkregen heißt hier: <b>mindestens 50 Liter pro m² in einer Stunde</b>."},
+  {b:"Die meisten Ereignisse gab es <b>südlich der Autobahn A4</b> (außerhalb der Stadt) und im <b>Norden von Erfurt</b>. Starkregen trifft aber immer nur kleine Flecken."},
+  {b:"Künftig mehr: Ein Regentag mit über 50 l/m² kommt statt alle 10 Jahre <b>etwa alle 5 Jahre</b> vor."}]},
+ {t:"Hagel: Altstadt und Norden",v:V(780,600,2.2),l:["hail"],items:[
+  {b:"Als Schwerpunkt gilt: etwa <b>alle zwei Jahre ein Hagelereignis pro km²</b> (2004–2015)."},
+  {b:"Häufiger Hagel: in der <b>Altstadt</b> (Petersberg, Domplatz, Gothaer Platz) und in <b>Erfurt-Nord</b>."},
+  {q:"Was kann Hagel alles beschädigen?"}]},
+]},
+{id:"ges",n:"Gesundheit",col:"#cf5468",sub:"Handlungsfeld 1 – Hitze und ihre Folgen für Menschen",steps:[
+ {t:"Wen trifft Hitze besonders?",v:V(790,735,2.2),l:["heat","health"],items:[
+  {b:"In Erfurt leben immer mehr ältere Menschen: Die Zahl der über 65-Jährigen hat sich fast verdoppelt, auf <b>über 46.000</b>."},
+  {chips:["Ältere","Kinder und Babys","Schwangere","chronisch Kranke","Menschen, die draußen arbeiten"],h:"Besonders gefährdet"},
+  {q:"Warum ist ein Spielplatz im Hochsommer ein Gesundheitsthema?"}]},
+ {t:"Was Hitze im Körper macht",v:V(790,735,2),l:["heat"],items:[
+  {b:"An heißen Tagen und in Tropennächten muss das <b>Herz-Kreislauf-System</b> Höchstleistung bringen. Der Körper erholt sich schlechter."},
+  {b:"Bei Hitze droht <b>Austrocknung</b> und im schlimmsten Fall ein <b>Hitzschlag</b>."},
+  {s:[["4,5 → 7,3","heiße Tage pro Jahr (früher → heute)"],["23–27","heiße Tage pro Jahr bis 2100"]]}]},
+ {t:"Weitere Gesundheitsrisiken",v:OVER,l:["heat"],items:[
+  {chips:["Hautkrebs (mehr UV-Strahlung)","Ozon: Atemprobleme","Pollen: Ambrosia, Eichenprozessionsspinner"],h:"Durch Sonne und Luft"},
+  {chips:["Zecken: Borreliose, FSME","Blaualgen im Wasser","Salmonellen im Essen"],h:"Durch Krankheitserreger"}]},
+ {t:"Der Hitzeaktionsplan",v:V(790,730,1.4),l:["heat"],items:[
+  {b:"Bund und Länder empfehlen einen Plan mit <b>acht Bausteinen</b>:"},
+  {b:"Zentrale Koordinierung · Hitzewarnung · Information · kühlere Innenräume · Risikogruppen im Blick · Gesundheits- und Sozialwesen vorbereiten · langfristige Stadtplanung · Erfolg prüfen"},
+  {q:"Welchen Baustein könnte eure Schule sofort umsetzen?"}]},
+ {t:"Was hilft – und wer unterstützt?",v:OVER,l:[],items:[
+  {chips:["richtig verhalten bei Hitze","Nachbarschaftshilfe","Warnsystem für Hitze und Unwetter","Hautkrebs vorbeugen","Wasserqualität prüfen"],h:"Maßnahmen"},
+  {chips:["KfW","Bundesumweltministerium","Land Thüringen","Deutscher Wetterdienst (Hitzewarnung)"],h:"Wer unterstützt"}]},
+]},
+{id:"land",n:"Land, Wald & Natur",col:"#5f9e6e",sub:"Handlungsfeld 2 – Felder, Wald, Arten",steps:[
+ {t:"Felder und Schutzgebiete",v:V(800,650,1.15),l:["farm","nsg"],items:[
+  {b:"Rund um Erfurt gibt es viele <b>Äcker und Wälder</b>. Dazu kommen drei Naturschutzgebiete: <b>Alacher See, Aspenbusch, Schwellenburg</b> (zusammen etwa 1,3 km²)."},
+  {b:"Wärme, Trockenheit und Stürme treffen diese Flächen direkt."},
+  {q:"Was wächst rund um Erfurt – und was davon braucht viel Wasser?"}]},
+ {t:"Landwirtschaft: Chancen und Probleme",v:V(790,500,1.35),l:["farm"],items:[
+  {s:[["210 → 226","Tage Wachstumszeit"],["4 → 6","Trockenphasen pro Jahr"],["−150 bis −200","l/m² Wasserbilanz pro Jahr"]]},
+  {b:"<b>Vorteile</b>: längere Wachstumszeit, weniger Spätfrost, teils zwei Ernten möglich."},
+  {b:"<b>Nachteile</b>: Dürre, Hitze, Sturm und Hagel kosten Ertrag. Mehr Schädlinge, Unkraut und Tierseuchen. Tiere leiden unter Hitze."},
+  {chips:["Saat und Ernte verschieben","Boden schützt Wasser","Windschutzhecken","Bewässerung prüfen"],h:"Anpassung"}]},
+ {t:"Wald: Hitze, Dürre, Brand",v:V(700,860,2),l:["fire"],items:[
+  {b:"Die Waldbrandgefahr steigt um <b>15 bis 21 Tage im Jahr</b> – vor allem im <b>Steigerwald</b> und im <b>Willroder Forst</b>."},
+  {b:"Fichten haben flache Wurzeln und leiden unter Trockenheit und Sturm."},
+  {chips:["Mischwald statt Fichten","Eichen mit tiefen Wurzeln","trockenheitsfeste Baumarten","Waldbrand-Kontrollen"],h:"Maßnahmen"}]},
+ {t:"Natur und Stadtgrün",v:V(700,450,1.3),l:["nsg","future"],items:[
+  {b:"Blüh- und Brutzeiten verschieben sich. Tiere und Pflanzen kommen <b>aus dem Takt</b>."},
+  {b:"Der Wandel geht so schnell, dass sich viele Arten nicht anpassen können – vor allem seltene."},
+  {chips:["Rückzugsräume vernetzen","Feuchtgebiete wiederherstellen","Eindringlinge im Blick behalten"],h:"Maßnahmen"},
+  {b:"Projekt <b>Stadtgrün im Klimawandel</b> (zur BUGA 2021): Grün soll kühlen und selbst hitzefest sein."}]},
+]},
+{id:"wasser",n:"Wasser",col:"#3a8fb7",sub:"Handlungsfeld 3 – Trinkwasser, Trockenheit, Hochwasser",steps:[
+ {t:"Woher kommt das Trinkwasser?",v:V(620,960,1.7),l:["water"],items:[
+  {s:[["70 %","Fernwasser (Ohra-Talsperre)"],["30 %","Grundwasser (Möbisburg, Steiger)"]]},
+  {b:"Erfurt verbraucht <b>113 Liter</b> pro Person und Tag (Stand 2010) – mehr als jede andere Region in Thüringen (Thüringen: 88,6 l)."},
+  {b:"Es bildet sich hier nur wenig neues Grundwasser: etwa <b>75 mm pro Jahr</b>."},
+  {q:"Wie viel Wasser brauchst du am Tag – und wofür?"}]},
+ {t:"Wenn es trocken bleibt",v:OVER,l:["water","cool"],items:[
+  {b:"Es verdunstet mehr Wasser, als nachregnet. Die Wasserbilanz sinkt um <b>150 bis 200 l/m²</b> im Jahr."},
+  {b:"Der <b>Grundwasserspiegel</b> sinkt, Gera und Flutgraben führen weniger Wasser."},
+  {chips:["Wasser sparen","Verbrauch steuern","Entnahmen zeitweise begrenzen"],h:"Maßnahmen"}]},
+ {t:"Starkregen und Hochwasser",v:V(700,820,1.9),l:["flood","rain"],items:[
+  {b:"Starkregen mit über 50 l/m² am Tag kommt künftig <b>etwa alle 5 statt alle 10 Jahre</b>."},
+  {b:"Beispiele: <b>Bischleben 2013</b> (Hochwasser), <b>Domplatz 2018</b> (Starkregen). 2018 wurde der Grundstein für das <b>Überlaufbecken Karlsstraße</b> gelegt."},
+  {q:"Was passiert mit Regen auf einer versiegelten Fläche – und was auf einer Wiese?"}]},
+ {t:"Was hilft: die „Schwammstadt“",v:V(760,780,1.5),l:["flood"],items:[
+  {chips:["Flächen entsiegeln","Regen vor Ort versickern","Regenwasser vom Kanal abkoppeln","Rückhaltebecken bauen","Fluss und Aue renaturieren","Warnsysteme"],h:"Maßnahmen"},
+  {b:"Ein Rückhaltebecken schützt vor Überschwemmung und ist zugleich ein <b>Wasserspeicher für Dürrezeiten</b>."},
+  {b:"Wer weniger Fläche versiegelt, zahlt weniger Abwassergebühr."},
+  {chips:["Thüringer Aufbaubank","Land Thüringen","Bund","Versicherungen","Deutscher Wetterdienst"],h:"Wer unterstützt"}]},
+]},
+{id:"kat",n:"Katastrophenschutz",col:"#e0a03c",sub:"Handlungsfeld 4 – Gefahren abwehren",steps:[
+ {t:"Die größten Gefahren",v:OVER,l:["flood","bolt","hail","fire"],items:[
+  {b:"Eine <b>Katastrophe</b> gefährdet Leben, Gesundheit vieler Menschen oder die Versorgung in besonderem Ausmaß."},
+  {chips:["Hochwasser","Sturm","Starkregen","Hagel","Wald- und Feldbrände","Stromausfälle"],h:"In Erfurt wichtig"},
+  {b:"Stürme können <b>Stromleitungen unterbrechen</b>, Dächer abdecken und Bäume umwerfen."}]},
+ {t:"Helfer und Selbsthilfe",v:V(790,735,1.5),l:["flood"],items:[
+  {b:"Polizei, Feuerwehr, Rettungsdienst, THW und Hilfsorganisationen sind im Einsatz – auch sie leiden bei Hitze.",},
+  {b:"Großes Potenzial: Die <b>Bevölkerung kann sich selbst schützen</b>, wenn sie gut informiert ist. Schon eine kostenlose Unwetter-Warnung hilft."},
+  {q:"Welche Warn-App oder Sirene kennst du? Was tust du bei Starkregen?"}]},
+ {t:"Was die Stadt tut",v:OVER,l:[],items:[
+  {chips:["Gefahren laufend einschätzen","Klimawandel in der Ausbildung","Warnsysteme betreiben","Zusammenarbeit verbessern","Ehrenamt und Nachwuchs stärken"],h:"Maßnahmen"},
+  {chips:["Bundesamt für Bevölkerungsschutz","Deutscher Wetterdienst","Geoforschungszentrum Potsdam"],h:"Partner"}]},
+]},
+{id:"bau",n:"Bauen & Stadtplanung",col:"#b9805a",sub:"Handlungsfeld 5 – Gebäude und Stadt kühl halten",steps:[
+ {t:"Gebäude im Sommer",v:V(790,735,2.4),l:["build","heat"],items:[
+  {b:"Gebäude stehen bis zu <b>100 Jahre</b>. Wer heute baut, muss das Klima von morgen mitdenken."},
+  {b:"Am heißesten wird es in dicht bebauten Vierteln: <b>Altstadt, Gründerzeit</b> und teils Plattenbaugebiete. Nachts kühlt es kaum ab."},
+  {chips:["Verschattung","gute Dämmung","Dach- und Fassadengrün","Lüftung","Vorbild: städtische Gebäude"],h:"Maßnahmen"},
+  {q:"Warum sind Schulen, Kitas und Pflegeheime besonders wichtig?"}]},
+ {t:"Frische Luft für die Stadt",v:V(790,720,1.5),l:["cold","heat"],items:[
+  {b:"<b>Luftschneisen</b> bringen kühle Luft in die Kernstadt. Sie müssen frei bleiben."},
+  {b:"Möglichst wenig neu versiegeln, stattdessen <b>entsiegeln und begrünen</b>."},
+  {b:"Das Stadtentwicklungskonzept <b>ISEK 2030</b> (Stadtrat 2017) setzt darauf: Kaltluft erhalten, <b>Grün stärken</b>, „Natur auf dem Dach“."}]},
+ {t:"Rechtlicher Rahmen",v:OVER,l:[],items:[
+  {b:"Die Ziele gehen in <b>Flächennutzungs- und Bebauungspläne</b> ein."},
+  {b:"Das <b>Baugesetzbuch</b> verlangt nachhaltiges Bauen. Klimaanpassung ist dabei ausdrücklich zu fördern (§ 1, § 136, § 171a)."},
+  {b:"Für Sommerhitze gelten Regeln zum <b>Wärmeschutz</b> (EnEV, DIN 4108-2)."}]},
+ {t:"Maßnahmen und Förderer",v:OVER,l:["build"],items:[
+  {chips:["Räume vor Aufheizen schützen","Altbauten sanieren","Eigentümer informieren","entsiegeln","Hochwassergebiete meiden"],h:"Maßnahmen"},
+  {chips:["KfW","Bundesumweltministerium","Land Thüringen (Städtebauförderung)","Bund (ExWoSt)","Versicherungen"],h:"Wer unterstützt"}]},
+]},
+{id:"verkehr",n:"Verkehr",col:"#5f7a94",sub:"Handlungsfeld 6 – Straßen, Schienen, Entwässerung",steps:[
+ {t:"Erfurt: Verkehrsdrehkreuz",v:OVER,l:["traffic"],items:[
+  {b:"<b>A4</b> im Süden, <b>A71</b> im Westen und Norden, dazu <b>B4</b> und <b>B7</b>. Bahnstrecken in alle Richtungen und der <b>Flughafen</b> im Westen."},
+  {s:[["≈ 48.000","Menschen pendeln täglich nach Erfurt"],["≈ 20.000","pendeln täglich hinaus"]]},
+  {b:"Bei so viel Netz werden Schäden schnell <b>teuer</b> und manchmal gefährlich."}]},
+ {t:"Was das Klima mit Straßen macht",v:V(800,760,1.3),l:["traffic","rain"],items:[
+  {s:[["24–26 → 6–10","Frost-Tau-Tage pro Jahr"],["37 → 42 m/s","stärkste Windböen"]]},
+  {b:"Weniger Frost → <b>weniger Schlaglöcher</b>. Aber Hitze und schwere Lkw machen mehr <b>Spurrillen</b>."},
+  {b:"<b>Starkregen</b> überlastet die Straßenentwässerung (Aquaplaning). <b>Stürme</b> beschädigen Oberleitungen und blockieren Gleise."},
+  {b:"Gut: weniger Schnee- und Eisunfälle."}]},
+ {t:"Maßnahmen und Partner",v:OVER,l:["traffic"],items:[
+  {chips:["Spurrillen schneller beseitigen","andere Baustoffe","Entwässerung neu berechnen","Aquaplaning-Warnung","Windabweiser an Brücken","Winterdienst anpassen"],h:"Maßnahmen"},
+  {chips:["Bundesanstalt für Straßenwesen","Deutscher Wetterdienst"],h:"Partner"}]},
+]},
+{id:"ausblick",n:"Ausblick",col:"#3f9d8a",sub:"Was bleibt, was kommt",steps:[
+ {t:"Bekannte Probleme werden größer",v:OVER,l:["heat","water"],items:[
+  {b:"Der Klimawandel bringt in Erfurt eher <b>verstärkte alte Probleme</b> als ganz neue."},
+  {b:"Längere Trockenheit lässt das <b>Grundwasser sinken</b> und macht Bewässerung schwieriger."},
+  {b:"<b>Hitzeinseln</b> in Innenstadt, Industrie- und Gewerbegebieten werden das größte Thema."}]},
+ {t:"Neue Stadtteile klimafest bauen",v:V(900,780,1.8),l:["future"],items:[
+  {b:"Neue Gebiete wie <b>ICE-City</b> und <b>Oststadt</b> sollen von Anfang an hitzefest geplant werden."},
+  {b:"Das Forschungsprojekt <b>„Hitze-robuste Stadt“</b> (Erfurt und Dresden) probiert Maßnahmen an Gebäuden und im Freien aus."},
+  {b:"Die <b>BUGA 2021</b> ist eine Chance für neues, widerstandsfähiges Stadtgrün."},
+  {q:"Wie sähe ein klimafestes Viertel aus? Zeichnet es!"}]},
+ {t:"Wie geht es weiter?",v:OVER,l:[],items:[
+  {b:"Der Katalog ist ein <b>lebendes Dokument</b>. Anhand von Messwerten wird geprüft, was wirkt."},
+  {b:"Stadtplanung, Bauamt, Umweltamt, Katastrophenschutz und Gesundheitsamt müssen eng zusammenarbeiten."},
+  {chips:["Gesundheit","Land, Wald, Natur","Wasser","Katastrophenschutz","Bauen","Verkehr"],h:"Alle sechs Felder hängen zusammen"},
+  {q:"Was kann jede und jeder von uns tun – zu Hause, in der Schule, im Viertel?"}]},
+]},
+];
+
+/* ============================================================
+   STEUERUNG
+   ============================================================ */
+let ci=0,si=0,shown=0,visited=new Set();
+const fmt=n=>typeof n==="number"?n.toLocaleString("de-DE"):n;
+const cur=()=>CH[ci].steps[si];
+
+function renderItem(it){
+  const d=document.createElement("div");d.className="it";
+  if(it.b){d.classList.add("b");d.innerHTML=it.b}
+  else if(it.q){d.classList.add("q");d.innerHTML=it.q}
+  else if(it.s){d.className="it stats";d.innerHTML=it.s.map(([n,l])=>`<div class="stat"><strong>${n}</strong><span>${l}</span></div>`).join("")}
+  else if(it.chips){d.className="it chiplist";d.innerHTML=(it.h?`<h4>${it.h}</h4>`:"")+`<div>${it.chips.map(c=>`<span>${c}</span>`).join("")}</div>`}
+  else if(it.cmp){
+    d.className="it cmp";
+    d.innerHTML=`<div style="font-size:.75em;color:var(--muted)">${it.cmp.u}</div>`+it.cmp.rows.map(([nm,a,b,c])=>{
+      const mx=Math.max(a,b,c?c[1]:0);
+      const bar=(per,val,txt,bg)=>`<div class="bar"><span class="per">${per}</span><div class="tr"><div class="fl" data-w="${val/mx*100}" style="background:${bg}"></div></div><span class="v">${txt}</span></div>`;
+      return `<div class="row"><div class="nm">${nm}</div>
+       ${bar("1961–90",a,fmt(a),"#b7c4cf")}${bar("1987–2016",b,fmt(b),"var(--ac)")}
+       ${c?bar("2071–2100",c[1],c[0]+"–"+c[1],"repeating-linear-gradient(45deg,var(--ac),var(--ac) 5px,#fff 5px,#fff 8px)"):""}</div>`}).join("");
+    requestAnimationFrame(()=>setTimeout(()=>d.querySelectorAll(".fl").forEach(f=>f.style.width=f.dataset.w+"%"),60));
+  }
+  return d;
+}
+
+function renderStep(animateCam=true){
+  const c=CH[ci],s=cur();
+  document.documentElement.style.setProperty("--ac",c.col);
+  $("#kick").textContent=`${c.n} · Schritt ${si+1} von ${c.steps.length}`;
+  $("#title").textContent=s.t;
+  const box=$("#items");box.innerHTML="";
+  s.items.slice(0,shown).forEach(it=>box.appendChild(renderItem(it)));
+  Object.entries(LAYERS).forEach(([k,g])=>g.classList.toggle("on",s.l.includes(k)));
+  $("#legend").innerHTML=s.l.filter(k=>LEG[k]).map(k=>`<div class="lg"><i style="background:${LEG[k][0]}"></i>${LEG[k][1]}</div>`).join("");
+  if(animateCam)flyTo(s.v);
+  const dots=$("#dots");dots.innerHTML="";
+  c.steps.forEach((_,i)=>{const b=document.createElement("b");b.className=i<si?"d":i===si?"c":"";b.onclick=e=>{e.stopPropagation();si=i;shown=0;renderStep()};dots.appendChild(b)});
+  $("#cnt").textContent=`Kapitel ${ci+1} von ${CH.length}`;
+  $("#bPrev").disabled=(ci===0&&si===0&&shown===0);
+  document.querySelectorAll(".chip").forEach((e,i)=>e.classList.toggle("on",i===ci));
+}
+
+function next(){
+  if(menuOpen())return;
+  const s=cur();
+  if(shown<s.items.length){
+    shown++;
+    $("#items").appendChild(renderItem(s.items[shown-1]));
+    $("#panel").scrollTo({top:$("#panel").scrollHeight,behavior:"smooth"});
+    $("#bPrev").disabled=false;
+    return;
+  }
+  if(si<CH[ci].steps.length-1){si++;shown=0;renderStep();return}
+  visited.add(ci);buildChips();openMenu();
+}
+function prev(){
+  if(menuOpen())return;
+  if(shown>0){shown--;renderStep(false);return}
+  if(si>0){si--;shown=cur().items.length;renderStep()}
+  else if(ci>0){ci--;si=CH[ci].steps.length-1;shown=cur().items.length;renderStep()}
+}
+function gotoChapter(i){ci=i;si=0;shown=0;closeMenu();buildChips();renderStep()}
+
+const menu=$("#menu");
+const menuOpen=()=>menu.classList.contains("show");
+function buildCards(){
+  $("#cards").innerHTML=CH.map((c,i)=>`<button class="card" style="--c:${c.col}" data-i="${i}">
+    <small>${i===0?"Start":"Kapitel "+i} · ${c.steps.length} Schritte ${visited.has(i)?'<span class="ok">✓</span>':""}</small>
+    <h3>${c.n}</h3><p>${c.sub}</p></button>`).join("");
+  document.querySelectorAll(".card").forEach(b=>b.onclick=()=>gotoChapter(+b.dataset.i));
+}
+function openMenu(){buildCards();buildChips();menu.classList.add("show")}
+function closeMenu(){menu.classList.remove("show")}
+function buildChips(){
+  $("#chips").innerHTML=CH.map((c,i)=>`<button class="chip ${i===ci?"on":""}" data-i="${i}"><i style="background:${c.col}"></i>${c.n}${visited.has(i)?" ✓":""}</button>`).join("");
+  document.querySelectorAll(".chip").forEach(b=>b.onclick=e=>{e.stopPropagation();gotoChapter(+b.dataset.i)});
+  const on=document.querySelector(".chip.on");if(on)on.scrollIntoView({inline:"center",block:"nearest"});
+}
+
+$("#bNext").onclick=e=>{e.stopPropagation();next()};
+$("#bPrev").onclick=e=>{e.stopPropagation();prev()};
+$("#bMenu").onclick=()=>menuOpen()?closeMenu():openMenu();
+$("#bStart").onclick=()=>gotoChapter(0);
+$("#bFull").onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()};
+$("#mapwrap").addEventListener("click",next);
+$("#panel").addEventListener("click",next);
+document.addEventListener("keydown",e=>{
+  if(["ArrowRight"," ","Enter","PageDown"].includes(e.key)){e.preventDefault();if(!menuOpen())next()}
+  else if(["ArrowLeft","Backspace","PageUp"].includes(e.key)){e.preventDefault();prev()}
+  else if(e.key==="m"||e.key==="M"||e.key==="Escape"){menuOpen()?closeMenu():openMenu()}
+  else if(e.key==="f"||e.key==="F"){$("#bFull").click()}
+});
+
+buildChips();buildCards();applyCam();renderStep(false);openMenu();
+</script>
+</body>
+</html>
